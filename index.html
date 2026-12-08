@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>PIXEL//SWARM — Neon CRT Critters</title>
+<link rel="stylesheet" href="vendor/lil-gui.min.css" />
+<style>
+  :root {
+    --neon:  #3dffc8;
+    --cyan:  #41d9ff;
+    --pink:  #ff4fd8;
+    --amber: #ffb84d;
+    --ink:   #04050a;
+    --panel: rgba(8, 11, 16, 0.58);
+    --line:  rgba(61, 255, 200, 0.16);
+    --text:  #cfeee6;
+    --dim:   #6f8f88;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--ink);
+    color: var(--text);
+    font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ================================================================
+     CSS layer BEHIND the canvas: a blurry, dark mock-UI desktop
+     (glassmorphism). The canvas above stays transparent except for
+     the grid and the sprites, so this desktop shows straight through.
+     ================================================================ */
+  .bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    background:
+      radial-gradient(1100px 760px at 20% 24%, rgba(10, 62, 56, 0.38), transparent 62%),
+      radial-gradient(980px 700px at 82% 76%, rgba(72, 10, 72, 0.32), transparent 62%),
+      radial-gradient(760px 540px at 62% 18%, rgba(18, 44, 96, 0.30), transparent 60%),
+      linear-gradient(160deg, #0a0e14 0%, #070a0f 55%, #0b0f16 100%);
+  }
+
+  .desktop {
+    position: absolute;
+    inset: -60px;                 /* over-extend so the blur never shows edges */
+    filter: blur(22px) saturate(1.25);
+  }
+
+  .mock-win {
+    position: absolute;
+    background: rgba(15, 19, 26, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 14px;
+    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+  }
+  .mw-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 11px 13px;
+    background: rgba(255, 255, 255, 0.045);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .mw-bar i { width: 10px; height: 10px; border-radius: 50%; }
+  .mw-bar i.r { background: #ff5f57; }
+  .mw-bar i.y { background: #febc2e; }
+  .mw-bar i.g { background: #28c840; }
+  .mw-bar span {
+    margin-left: 9px;
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    color: rgba(255, 255, 255, 0.34);
+  }
+  .mw-body { padding: 15px 17px; display: grid; gap: 13px; }
+
+  .mrow { display: flex; align-items: center; gap: 11px; }
+  .mrow .tile {
+    width: 27px; height: 27px;
+    border-radius: 8px;
+    background: var(--c, #3dffc8);
+    opacity: 0.85;
+    box-shadow: 0 0 14px var(--c, #3dffc8);
+    flex: none;
+  }
+  u {
+    display: block;
+    text-decoration: none;
+    height: 9px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.10);
+  }
+  .w40 { width: 40%; } .w45 { width: 45%; } .w50 { width: 50%; }
+  .w55 { width: 55%; } .w60 { width: 60%; } .w65 { width: 65%; }
+  .w70 { width: 70%; } .w72 { width: 72%; } .w80 { width: 80%; }
+  u.grn { background: rgba(61, 255, 200, 0.42); }
+  u.cyn { background: rgba(65, 217, 255, 0.38); }
+  u.pnk { background: rgba(255, 79, 216, 0.38); }
+
+  .chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 13px;
+    height: 78px;
+    padding-top: 6px;
+  }
+  .chart b {
+    width: 17px;
+    height: var(--h, 50%);
+    border-radius: 7px 7px 3px 3px;
+    background: var(--c, #3dffc8);
+    opacity: 0.8;
+    box-shadow: 0 0 16px var(--c, #3dffc8);
+  }
+
+  .mock-side {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 60px;
+    background: rgba(8, 11, 16, 0.72);
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 17px;
+    padding-top: 20px;
+  }
+  .mock-side i {
+    width: 27px; height: 27px;
+    border-radius: 8px;
+    background: var(--c, #3dffc8);
+    opacity: 0.6;
+    box-shadow: 0 0 12px var(--c, #3dffc8);
+  }
+
+  .mock-dock {
+    position: absolute;
+    left: 50%; bottom: 3%;
+    transform: translateX(-50%);
+    width: 280px; height: 56px;
+    border-radius: 28px;
+    background: rgba(8, 11, 16, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 15px;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  }
+  .mock-dock i {
+    width: 35px; height: 35px;
+    border-radius: 11px;
+    background: var(--c, #3dffc8);
+    opacity: 0.72;
+    box-shadow: 0 0 14px var(--c, #3dffc8);
+  }
+
+  /* window placement */
+  .mw-a { left: 7%;  top: 11%; width: 32%; height: 41%; }
+  .mw-b { right: 5%; top: 17%; width: 37%; height: 36%; }
+  .mw-c { left: 25%; bottom: 12%; width: 27%; height: 28%; }
+
+  /* ================================================================
+     The canvas: transparent except for the grid + sprites + trails
+     ================================================================ */
+  #c {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 1;
+  }
+
+  /* soft CRT dressing above the canvas, below the UI */
+  .vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, transparent 54%, rgba(0, 0, 0, 0.5) 100%);
+  }
+  .scan {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0.28;
+    background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px);
+  }
+
+  /* ---- brand chip ---- */
+  .brand {
+    position: fixed;
+    top: 18px;
+    left: 18px;
+    z-index: 5;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: rgba(8, 11, 16, 0.45);
+    -webkit-backdrop-filter: blur(8px) saturate(1.4);
+    backdrop-filter: blur(8px) saturate(1.4);
+    box-shadow: 0 0 24px rgba(0, 0, 0, 0.45);
+    user-select: none;
+  }
+  .brand h1 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    color: var(--neon);
+    text-shadow: 0 0 12px rgba(61, 255, 200, 0.55);
+  }
+  .brand p {
+    margin-top: 3px;
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+
+  /* ---- hint ---- */
+  .hint {
+    position: fixed;
+    left: 18px;
+    bottom: 18px;
+    z-index: 5;
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    color: var(--dim);
+    text-transform: uppercase;
+    padding: 8px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    background: rgba(8, 11, 16, 0.4);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    user-select: none;
+  }
+  .hint b { color: var(--cyan); font-weight: 600; }
+
+  /* ================================================================
+     Tweaks panel — lil-gui, restyled as a sleek dark glass slab
+     ================================================================ */
+  .lil-gui {
+    --background-color: rgba(8, 11, 16, 0.55);
+    --title-background-color: rgba(5, 8, 12, 0.62);
+    --title-text-color: #eafff8;
+    --widget-color: rgba(255, 255, 255, 0.07);
+    --hover-color: rgba(61, 255, 200, 0.13);
+    --focus-color: rgba(61, 255, 200, 0.24);
+    --number-color: #3dffc8;
+    --text-color: #cfeee6;
+    --font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --font-size: 11px;
+    --input-font-size: 11px;
+    --widget-height: 22px;
+    --widget-border-radius: 6px;
+    --slider-knob-width: 3px;
+    --width: 240px;
+    color: var(--text-color);
+  }
+
+  .lil-gui.lil-root.autoPlace,
+  .lil-gui.lil-root {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 1001;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    -webkit-backdrop-filter: blur(16px) saturate(1.5);
+    backdrop-filter: blur(16px) saturate(1.5);
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.35),
+      0 18px 50px rgba(0, 0, 0, 0.55),
+      inset 0 0 26px rgba(61, 255, 200, 0.035);
+    max-height: calc(100vh - 36px);
+  }
+
+  .lil-gui .lil-title {
+    background: linear-gradient(180deg, rgba(61, 255, 200, 0.07), transparent);
+    color: var(--title-text-color);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    height: 34px;
+    line-height: 34px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .lil-gui .lil-title:before {
+    color: var(--neon);
+    text-shadow: 0 0 8px rgba(61, 255, 200, 0.7);
+  }
+
+  .lil-gui .lil-controller > .lil-name {
+    color: #9fc4bb;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-size: 10px;
+  }
+
+  .lil-gui .lil-fill {
+    background: linear-gradient(90deg, rgba(61, 255, 200, 0.10), rgba(61, 255, 200, 0.30));
+    box-shadow: 0 0 10px rgba(61, 255, 200, 0.25);
+  }
+  .lil-gui input[type="number"],
+  .lil-gui input[type="text"] {
+    font-variant-numeric: tabular-nums;
+  }
+  .lil-gui input[type="number"]:focus {
+    box-shadow: inset 0 0 0 1px rgba(61, 255, 200, 0.5);
+  }
+
+  /* ---- reopen chip ---- */
+  .reopen {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 10;
+    font: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    color: var(--neon);
+    text-transform: uppercase;
+    padding: 10px 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    -webkit-backdrop-filter: blur(14px) saturate(1.5);
+    backdrop-filter: blur(14px) saturate(1.5);
+    box-shadow: 0 0 22px rgba(0, 0, 0, 0.5), inset 0 0 18px rgba(61, 255, 200, 0.05);
+    cursor: pointer;
+    text-shadow: 0 0 10px rgba(61, 255, 200, 0.5);
+    opacity: 0;
+    transform: translateY(14px);
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .reopen.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .reopen:hover { border-color: rgba(61, 255, 200, 0.45); }
+
+  @media (max-width: 560px) {
+    .brand p { display: none; }
+    .hint { display: none; }
+    .lil-gui { --width: 200px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- blurry dark mock-UI desktop (glassmorphism) — lives BEHIND the canvas -->
+<div class="bg" aria-hidden="true">
+  <div class="desktop">
+    <aside class="mock-side">
+      <i style="--c:#3dffc8"></i>
+      <i style="--c:#41d9ff"></i>
+      <i style="--c:#ff4fd8"></i>
+      <i style="--c:#ffb84d"></i>
+      <i style="--c:#8a7dff"></i>
+    </aside>
+
+    <section class="mock-win mw-a">
+      <header class="mw-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>FILES</span></header>
+      <div class="mw-body">
+        <div class="mrow"><b class="tile" style="--c:#3dffc8"></b><u class="w60"></u></div>
+        <div class="mrow"><b class="tile" style="--c:#41d9ff"></b><u class="w45"></u></div>
+        <div class="mrow"><b class="tile" style="--c:#ff4fd8"></b><u class="w70"></u></div>
+        <div class="mrow"><b class="tile" style="--c:#ffb84d"></b><u class="w50"></u></div>
+      </div>
+    </section>
+
+    <section class="mock-win mw-b">
+      <header class="mw-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>TERMINAL</span></header>
+      <div class="mw-body">
+        <u class="w80 grn"></u>
+        <u class="w55 cyn"></u>
+        <u class="w65"></u>
+        <u class="w40 pnk"></u>
+        <u class="w72"></u>
+        <u class="w50 grn"></u>
+      </div>
+    </section>
+
+    <section class="mock-win mw-c">
+      <header class="mw-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>METRICS</span></header>
+      <div class="mw-body chart">
+        <b style="--h:40%;--c:#3dffc8"></b>
+        <b style="--h:72%;--c:#41d9ff"></b>
+        <b style="--h:55%;--c:#ff4fd8"></b>
+        <b style="--h:86%;--c:#3dffc8"></b>
+        <b style="--h:62%;--c:#8a7dff"></b>
+        <b style="--h:76%;--c:#ffb84d"></b>
+      </div>
+    </section>
+
+    <nav class="mock-dock">
+      <i style="--c:#3dffc8"></i>
+      <i style="--c:#41d9ff"></i>
+      <i style="--c:#ff4fd8"></i>
+      <i style="--c:#ffb84d"></i>
+      <i style="--c:#8a7dff"></i>
+      <i style="--c:#6f8f88"></i>
+    </nav>
+  </div>
+</div>
+
+<!-- transparent phosphor canvas: grid + sprites + trails only -->
+<canvas id="c"></canvas>
+<div class="vignette"></div>
+<div class="scan"></div>
+
+<header class="brand">
+  <h1>PIXEL//SWARM</h1>
+  <p>neon crt critters</p>
+</header>
+
+<div class="hint"><b>space</b> pause &nbsp;·&nbsp; <b>H</b> panel</div>
+
+<button class="reopen" id="reopenBtn">Tweaks</button>
+
+<noscript>
+  <div style="position:fixed;inset:0;display:grid;place-items:center;background:#04050a;color:#3dffc8;font-family:monospace;letter-spacing:.2em;z-index:99">
+    JAVASCRIPT REQUIRED
+  </div>
+</noscript>
+
+<script src="vendor/lil-gui.min.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  // ================================================================
+  //  Setup
+  // ================================================================
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');   // transparent: only grid + sprites + trails live here
+
+  let W = 0, H = 0;      // backing-store size (device px)
+  let P = 1;             // device pixel ratio (capped)
+  let S = 3;             // sprite cell size in device px (grid snap step)
+
+  const state = {
+    density: 64,
+    speed: 1,
+    hueShift: 0,
+    trail: 72,
+  };
+
+  let paused = false;
+  let time = 0;          // animation clock in "frame" units (dt-normalised)
+
+  // ================================================================
+  //  Seeded RNG + classic Perlin noise (2D)
+  // ================================================================
+  function makeRng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const fadeT = t => t * t * t * (t * (t * 6 - 15) + 10);
+  const grad2 = (h, x, y) => {
+    switch (h & 3) {
+      case 0: return  x + y;
+      case 1: return -x + y;
+      case 2: return  x - y;
+      default: return -x - y;
+    }
+  };
+
+  class Perlin {
+    constructor(seed) {
+      const rng = makeRng(seed);
+      const perm = Array.from({ length: 256 }, (_, i) => i);
+      for (let i = 255; i > 0; i--) {
+        const j = (rng() * (i + 1)) | 0;
+        [perm[i], perm[j]] = [perm[j], perm[i]];
+      }
+      this.p = new Uint8Array(512);
+      for (let i = 0; i < 512; i++) this.p[i] = perm[i & 255];
+    }
+    noise2(x, y) {
+      const p = this.p;
+      const xi = Math.floor(x), yi = Math.floor(y);
+      const X = xi & 255, Y = yi & 255;
+      const xf = x - xi, yf = y - yi;
+      const u = fadeT(xf), v = fadeT(yf);
+      const aa = p[p[X] + Y],     ab = p[p[X] + Y + 1];
+      const ba = p[p[X + 1] + Y], bb = p[p[X + 1] + Y + 1];
+      const lerp = (a, b, t) => a + t * (b - a);
+      return lerp(
+        lerp(grad2(aa, xf, yf),     grad2(ba, xf - 1, yf),     u),
+        lerp(grad2(ab, xf, yf - 1), grad2(bb, xf - 1, yf - 1), u),
+        v
+      );
+    }
+  }
+
+  const perlin = new Perlin(0x5eed1337);
+
+  const TAU = Math.PI * 2;
+  const angLerp = (a, b, t) => {
+    const d = (((b - a + Math.PI * 3) % TAU) + TAU) % TAU - Math.PI;
+    return a + d * t;
+  };
+
+  // ================================================================
+  //  Pixel-art creature sprites ('#' = glowing square)
+  // ================================================================
+  const SPRITES = {
+    butterfly: {
+      anchor: 'top',
+      frames: [
+        [ // open wings
+          '..#.......#..',
+          '...#.....#...',
+          '..###...###..',
+          '.#####.#####.',
+          '#############',
+          '.###########.',
+          '..#########..',
+          '...#######...',
+          '.....###.....',
+        ],
+        [ // folded wings (mid-flap)
+          '......#......',
+          '.....###.....',
+          '....#####....',
+          '...#######...',
+          '..#########..',
+          '...#######...',
+          '....#####....',
+          '.....###.....',
+          '......#......',
+        ],
+      ],
+    },
+    dragonfly: {
+      anchor: 'top',
+      frames: [
+        [ // wings spread
+          '....#....',
+          '...###...',
+          '....#....',
+          '#########',
+          '#########',
+          '....#....',
+          '....#....',
+          '....#....',
+          '#########',
+          '#########',
+          '....#....',
+          '....#....',
+          '....#....',
+        ],
+        [ // wings drawn in (fast beat)
+          '....#....',
+          '...###...',
+          '....#....',
+          '.#######.',
+          '.#######.',
+          '....#....',
+          '....#....',
+          '....#....',
+          '.#######.',
+          '.#######.',
+          '....#....',
+          '....#....',
+          '....#....',
+        ],
+      ],
+    },
+    frog: {
+      anchor: 'bottom',
+      frames: [
+        [ // idle / airborne
+          '..##...##..',
+          '.####.####.',
+          '.#########.',
+          '###########',
+          '###########',
+          '.#########.',
+          '###.###.###',
+          '##.......##',
+        ],
+        [ // crouched before a hop
+          '..##...##..',
+          '.#########.',
+          '###########',
+          '###########',
+          '.#########.',
+          '.#########.',
+          '###.....###',
+        ],
+      ],
+    },
+  };
+
+  // Pre-parse sprite rows into cell coordinate lists.
+  for (const def of Object.values(SPRITES)) {
+    def.cells = def.frames.map(rows => {
+      const out = [];
+      for (let r = 0; r < rows.length; r++) {
+        const line = rows[r];
+        for (let i = 0; i < line.length; i++) {
+          if (line[i] === '#') out.push([i, r]);
+        }
+      }
+      return out;
+    });
+  }
+
+  // ================================================================
+  //  Sprite cache — neon glyphs are baked once per hue bucket/size
+  // ================================================================
+  let spriteCache = new Map();
+
+  function getSprite(type, frame, hue, size) {
+    const hueB = (((Math.round(hue / 10) * 10) % 360) + 360) % 360;
+    const key = type + '|' + frame + '|' + hueB + '|' + size;
+    let cv = spriteCache.get(key);
+    if (cv) return cv;
+
+    const def = SPRITES[type];
+    const cell = S * size;
+    const w = def.frames[frame][0].length * cell;
+    const h = def.frames[frame].length * cell;
+
+    cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const g = cv.getContext('2d');
+    const inset = cell >= 5 ? 1 : 0;       // keep squares visibly separate
+    const cs = cell - inset;
+
+    // glow pass
+    g.shadowColor = `hsl(${hueB}, 100%, 60%)`;
+    g.shadowBlur = cell + 3;
+    g.fillStyle = `hsl(${hueB}, 100%, 62%)`;
+    for (const [cx, cy] of def.cells[frame]) g.fillRect(cx * cell, cy * cell, cs, cs);
+
+    // bright core pass
+    g.shadowBlur = 0;
+    g.fillStyle = `hsl(${hueB}, 100%, 80%)`;
+    for (const [cx, cy] of def.cells[frame]) g.fillRect(cx * cell, cy * cell, cs, cs);
+
+    spriteCache.set(key, cv);
+    return cv;
+  }
+
+  // ================================================================
+  //  Faint square grid — redrawn every frame with 'copy' so its alpha
+  //  stays exact and constant (source-over would accumulate against
+  //  the per-frame fade and blow the lines out).
+  // ================================================================
+  function drawGrid() {
+    const step = Math.round(32 * P);
+    const lw = Math.max(1, Math.round(P));
+    ctx.globalCompositeOperation = 'copy';
+    ctx.lineWidth = lw;
+    for (let i = 0, x = 0; x <= W + 1; i++, x = i * step) {
+      ctx.strokeStyle = i % 4 === 0 ? 'rgba(120,255,225,0.085)' : 'rgba(120,255,225,0.05)';
+      ctx.beginPath();
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, H);
+      ctx.stroke();
+    }
+    for (let i = 0, y = 0; y <= H + 1; i++, y = i * step) {
+      ctx.strokeStyle = i % 4 === 0 ? 'rgba(120,255,225,0.085)' : 'rgba(120,255,225,0.05)';
+      ctx.beginPath();
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(W, y + 0.5);
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // ================================================================
+  //  Creatures
+  // ================================================================
+  const creatures = [];
+  const HUE_BASES = [145, 155, 172, 188, 318, 332];   // greens, cyans, pinks
+
+  function spawn() {
+    const r = Math.random();
+    const type = r < 0.45 ? 'butterfly' : r < 0.75 ? 'dragonfly' : 'frog';
+    const c = {
+      type,
+      x: Math.random() * W,
+      y: Math.random() * H,
+      heading: Math.random() * TAU,
+      phase: Math.random() * TAU,
+      seed: Math.random() * 1000,
+      frame: 0,
+      flapT: Math.random() * 6,
+      hueBase: HUE_BASES[(Math.random() * HUE_BASES.length) | 0] + (Math.random() * 16 - 8),
+      size: 1,
+      // per-type state
+      baseSpeed: 0.55,
+      flapInterval: 5.5,
+      dash: 60 + Math.random() * 120,
+      dashOn: 0,
+      fState: 'sit',
+      fTimer: 30 + Math.random() * 100,
+    };
+
+    if (type === 'butterfly') {
+      c.size = Math.random() < 0.22 ? 2 : 1;
+    } else if (type === 'dragonfly') {
+      c.baseSpeed = 1.5;
+      c.flapInterval = 2.2;
+      c.size = Math.random() < 0.12 ? 2 : 1;
+    } else {
+      c.baseSpeed = 3.2;              // used only while leaping
+      c.size = Math.random() < 0.45 ? 2 : 1;
+      c.heading = Math.random() * TAU;
+    }
+    return c;
+  }
+
+  function syncDensity() {
+    if (!W || !H) return;   // canvas not sized yet (e.g. gui init before boot) — spawn after resize()
+    while (creatures.length > state.density) creatures.pop();
+    while (creatures.length < state.density) creatures.push(spawn());
+  }
+
+  function wrap(c) {
+    const m = 130 * P;
+    if (c.x < -m) c.x = W + m;
+    else if (c.x > W + m) c.x = -m;
+    if (c.y < -m) c.y = H + m;
+    else if (c.y > H + m) c.y = -m;
+  }
+
+  function update(dt) {
+    syncDensity();
+    const sp = state.speed;
+
+    for (const c of creatures) {
+      // --- wing / frame animation ---
+      c.flapT += dt;
+      if (c.flapT >= c.flapInterval / Math.max(0.25, sp)) {
+        c.flapT = 0;
+        c.frame ^= 1;
+      }
+
+      if (c.type === 'butterfly') {
+        // organic wander: perlin steers the heading, sine adds the flutter
+        const target = perlin.noise2(c.x * 0.0022 + c.seed, time * 0.06) * Math.PI * 2.6;
+        c.heading = angLerp(c.heading, target, 0.045 * dt);
+        const v = c.baseSpeed * P * sp * dt;
+        c.x += Math.cos(c.heading) * v;
+        c.y += Math.sin(c.heading) * v;
+        const fl = Math.sin(time * 9 + c.phase) * 0.85 * P * sp * dt;
+        c.x += Math.cos(c.heading + Math.PI / 2) * fl;
+        c.y += Math.sin(c.heading + Math.PI / 2) * fl;
+
+      } else if (c.type === 'dragonfly') {
+        // fast glides with occasional darting bursts
+        const target = perlin.noise2(c.x * 0.0012 + c.seed, time * 0.11) * Math.PI * 3;
+        c.heading = angLerp(c.heading, target, 0.02 * dt);
+        c.dash -= dt;
+        if (c.dash <= 0) {
+          c.dash = 70 + Math.random() * 130;
+          c.dashOn = 35 + Math.random() * 45;
+        }
+        let boost = 1;
+        if (c.dashOn > 0) { c.dashOn -= dt; boost = 2.3; }
+        const v = c.baseSpeed * P * sp * boost * dt;
+        c.x += Math.cos(c.heading) * v;
+        c.y += Math.sin(c.heading) * v;
+
+      } else {
+        // frog: sit → crouch → leap → land, heading re-rolled by noise on landing
+        c.fTimer -= dt;
+        if (c.fState === 'sit') {
+          c.frame = 0;
+          if (c.fTimer <= 0) { c.fState = 'crouch'; c.fTimer = 9; c.frame = 1; }
+        } else if (c.fState === 'crouch') {
+          c.frame = 1;
+          if (c.fTimer <= 0) {
+            c.fState = 'leap';
+            c.fTimer = 11;
+            c.frame = 0;
+            const turn = perlin.noise2(c.seed, time * 0.05) * 2.4;
+            c.heading += turn;
+          }
+        } else { // leap
+          c.frame = 0;
+          const wob = Math.sin(time * 22 + c.phase) * 0.06;
+          const v = c.baseSpeed * P * sp * dt;
+          c.x += Math.cos(c.heading + wob) * v;
+          c.y += Math.sin(c.heading + wob) * v;
+          if (c.fTimer <= 0) {
+            c.fState = 'sit';
+            c.fTimer = 45 + Math.random() * 95;
+          }
+        }
+      }
+
+      wrap(c);
+    }
+  }
+
+  // ================================================================
+  //  Render — phosphor trails on a fully transparent canvas
+  // ================================================================
+  function render() {
+    // 1. semi-transparent black rectangle over the whole canvas — never
+    //    ctx.clearRect(). (On a transparent canvas the veil must erase
+    //    rather than paint: 'destination-out' with rgba(0, 0, 0, 0.1-ish)
+    //    fades ghost pixels toward clear so the glassmorphism desktop
+    //    behind keeps showing through.)
+    const t = state.trail / 100;
+    const fade = 0.015 + 0.5 * Math.pow(1 - t, 1.4);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0, 0, 0, ' + fade.toFixed(4) + ')';
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+
+    // 2. the faint square grid lives on the canvas (everything else is
+    //    transparent — the desktop backdrop belongs to the CSS layer)
+    drawGrid();
+
+    // 3. sprites, snapped to the pixel grid
+    for (const c of creatures) {
+      const hue = (c.hueBase + state.hueShift + Math.sin(time * 0.6 + c.phase) * 22 + 720) % 360;
+      const sp = getSprite(c.type, c.frame, hue, c.size);
+      const sx = Math.round(c.x / S) * S;
+      let sy = Math.round(c.y / S) * S;
+      if (SPRITES[c.type].anchor === 'bottom') sy -= (SPRITES[c.type].frames[c.frame].length - 1) * (S * c.size);
+      ctx.drawImage(sp, sx, sy);
+    }
+  }
+
+  // ================================================================
+  //  Main loop
+  // ================================================================
+  let last = performance.now();
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    let dt = (now - last) / 16.667;
+    last = now;
+    dt = Math.min(2.5, Math.max(0.15, dt));
+
+    if (!paused) {
+      time += dt;
+      update(dt);
+    }
+    render();
+  }
+
+  // ================================================================
+  //  Resize / HiDPI
+  // ================================================================
+  function resize() {
+    P = Math.min(2, window.devicePixelRatio || 1);
+    W = Math.max(1, Math.round(window.innerWidth * P));
+    H = Math.max(1, Math.round(window.innerHeight * P));
+    canvas.width = W;
+    canvas.height = H;
+    S = Math.max(2, Math.round(3 * P));   // 3 CSS px per glowing square
+    spriteCache = new Map();
+    // canvas starts transparent — the CSS .bg desktop is the floor
+  }
+
+  let resizeQueued = false;
+  window.addEventListener('resize', () => {
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(() => { resizeQueued = false; resize(); });
+  });
+
+  // ================================================================
+  //  UI — Tweaks panel (lil-gui, floating on the right)
+  // ================================================================
+  const gui = new lil.GUI({ title: 'Tweaks', width: 240 });
+
+  gui.add(state, 'speed', 0.1, 3, 0.01).name('Speed');
+  gui.add(state, 'hueShift', 0, 360, 1).name('Hue Shift');
+  gui.add(state, 'density', 1, 150, 1).name('Density').onChange(syncDensity);
+  gui.add(state, 'trail', 0, 100, 1).name('Trail Opacity');
+
+  const reopenBtn = document.getElementById('reopenBtn');
+  let guiOpen = true;
+  function setGui(open) {
+    guiOpen = open;
+    if (open) gui.show(); else gui.hide();
+    reopenBtn.classList.toggle('show', !open);
+  }
+  reopenBtn.addEventListener('click', () => setGui(true));
+
+  // keyboard shortcuts
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      paused = !paused;
+    } else if (e.code === 'KeyH') {
+      setGui(!guiOpen);
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    last = performance.now();   // avoid a dt jump after tab switch
+  });
+
+  // ================================================================
+  //  Boot
+  // ================================================================
+  resize();
+  syncDensity();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
