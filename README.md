@@ -1,35 +1,47 @@
 # ASCII Habitat — Creature Studio
 
-A full-viewport React + TypeScript creature simulation built on HTML5 Canvas. Seven procedural species drift through a high-contrast ASCII field, with live movement and rendering controls. The start-screen prompt also opens a streaming, web-grounded AI chat with Markdown, source links, file attachments, and voice dictation; Sparkles switches into the four-variant creature studio.
+A full-viewport React + TypeScript creature simulation built on HTML5 Canvas, with seven procedural species and a streaming, web-grounded assistant layered over the live ASCII field.
 
 ## Run locally
 
+Configure the Gemini key in a local environment file (never use a `VITE_` prefix):
+
+```bash
+cp .env.example .env
+# Edit .env and set GEMINI_API_KEY=...
+```
+
+Install both sets of dependencies:
+
 ```bash
 npm install
-cp .env.example .env
-# Add your Google AI Studio key to GEMINI_API_KEY in .env
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Start the API and Vite in separate terminals from the repository root:
+
+```bash
+# Terminal 1: Gemini API at http://127.0.0.1:8000
+. .venv/bin/activate
+python server.py
+
+# Terminal 2: React app at http://localhost:5173
 npm run dev
 ```
 
-The dev server prints the local URL (usually `http://localhost:5173`). The API key stays in the Vite server process and must **not** use a `VITE_` prefix. If `.env` is added or changed after the server starts, restart the dev server. To build and preview:
+Vite proxies `/api/*` to the Python server. The browser always stays on port 5173 and uses relative `fetch('/api/chat')` requests. If you change `.env`, restart `server.py`.
 
-```bash
-npm run build
-npm run preview
-```
+## Features
 
-## Interaction
+- Seven animated ASCII creatures: Butterfly, Koi, Jellyfish, Dragonfly, Frog, Crane, and Crab.
+- Prompt-based creature spawning with four independent variants; `1`–`4` selects a favorite.
+- Streaming Markdown chat with Gemini Google Search grounding, source citations, code highlighting, and Copy code controls.
+- `.txt`, `.md`, `.json`, `.csv`, and image attachments (images are base64-encoded for Gemini).
+- Browser SpeechRecognition microphone input, where supported.
+- A live Tweaks inspector for movement, scale, flight, color, trails, grid, and ASCII density.
 
-- Choose Butterfly, Koi, Jellyfish, Dragonfly, Frog, Crane, or Crab from the species pill.
-- Ask a question in the center prompt to start an assistant conversation. Responses stream in as Markdown; grounded answers include clickable source pills. **Clear / Home** returns to the idle screen.
-- Use the **Sparkles** control to toggle Creature Spawn Mode, then submit a species prompt to open four independent ASCII variants. Select a variant or press `1`–`4` to promote it.
-- Attach `.txt`, `.md`, `.json`, `.csv`, or supported images (PNG, JPEG, WebP, GIF). Files are sent with the current question; images are base64 encoded for the server-side Gemini request.
-- The microphone uses the browser SpeechRecognition API when available. Browser permission is required.
-- Open **Tweaks** to adjust movement, scale, flight, and visual parameters. **Copy** exports settings as JSON; double-click a numeric value to reset it.
-- Move the pointer over the field to illuminate nearby ASCII cells.
+## API notes
 
-## Implementation
-
-- React 18, TypeScript, Vite, Tailwind CSS, HTML5 Canvas, and Lucide icons.
-- `/api/chat` is a server-side Vite middleware using the official `@google/genai` SDK with Google Search grounding and SSE streaming. The endpoint is available in both Vite dev and preview servers.
-- Seven procedural creature blueprints draw hard-edged articulated silhouettes into a supersampled offscreen buffer. Sampling, density mapping, cursor illumination, and trails run in `requestAnimationFrame` without frame-driven React renders.
+`server.py` loads `.env` with `python-dotenv`, serves `POST /api/chat` as SSE, and returns JSON errors for invalid requests or a missing `GEMINI_API_KEY`. The API listens on loopback only. `requirements.txt` lists the Python backend dependencies.

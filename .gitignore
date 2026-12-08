@@ -5,6 +5,9 @@ pixel-swarm-standalone.html
 # Vite / TypeScript build output
 node_modules/
 dist/
+.venv/
+__pycache__/
+
 *.tsbuildinfo
 
 # Local secrets
