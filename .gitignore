@@ -1,3 +1,13 @@
 # Generated artifacts (rebuildable from index.html + vendor/), not source
 pixel-swarm.zip
 pixel-swarm-standalone.html
+
+# Vite / TypeScript build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local secrets
+.env
+.env.*
+!.env.example
